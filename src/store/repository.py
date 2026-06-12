@@ -81,6 +81,19 @@ class HeritageRepository:
             conn.executemany("DELETE FROM items WHERE id=?", [(item_id,) for item_id in ids])
             return conn.total_changes - before
 
+    def upsert_frame(self, frame: pd.DataFrame) -> int:
+        if frame.empty:
+            return 0
+        columns = STANDARD_FIELDS
+        assignments = ", ".join(f"{col}=EXCLUDED.{col}" for col in columns)
+        placeholders = ", ".join(["?"] * len(columns))
+        sql = f"INSERT INTO items ({', '.join(columns)}) VALUES ({placeholders}) ON CONFLICT(project_code) DO UPDATE SET {assignments}, updated_at=CURRENT_TIMESTAMP"
+        rows = [tuple(None if pd.isna(row[col]) else row[col] for col in columns) for _, row in frame.iterrows()]
+        with connect(self.db_path) as conn:
+            before = conn.total_changes
+            conn.executemany(sql, rows)
+            return conn.total_changes - before
+
     def execute_sql(self, sql: str) -> list[sqlite3.Row]:
         with connect(self.db_path) as conn:
             cursor = conn.execute(sql)
